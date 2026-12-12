@@ -13,7 +13,7 @@ interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  serverUrl: "http://localhost:3000",
+  serverUrl: "https://gameshipdeck.com",
   apiToken: "",
   folderTemplate: "",
   autoSyncOnOpen: true,
@@ -237,10 +237,10 @@ class GltSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Server URL")
-      .setDesc("Where GameShipDeck runs.")
+      .setDesc("Your GameShipDeck address: https://gameshipdeck.com, or your own server such as http://localhost:3000.")
       .addText((t) =>
         t
-          .setPlaceholder("http://localhost:3000")
+          .setPlaceholder("https://gameshipdeck.com")
           .setValue(s.serverUrl)
           .onChange((v) => {
             s.serverUrl = v.trim() || DEFAULTS.serverUrl;
