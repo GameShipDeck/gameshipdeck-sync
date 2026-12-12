@@ -1,7 +1,7 @@
 // npm run package: build first (package.json does that), then make the files an end user installs.
 //  - release/                    manifest.json, main.js, styles.css: attach these to a GitHub release (BRAT / store)
 //  - <out>/gamelaunchtracker-sync-obsidian.zip   + .json version info. <out> is ../public/downloads inside the
-//    GameLaunchTracker app (its "Download Plugin (.zip)" button), dist/ in a standalone plugin repo.
+//    GameShipDeck app (its "Download Plugin (.zip)" button), dist/ in a standalone plugin repo.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -45,7 +45,7 @@ export function buildZip(dir) {
 }
 
 /**
- * Inside the GameLaunchTracker app repo: ../public/downloads (served by the app's Download button).
+ * Inside the GameShipDeck app repo: ../public/downloads (served by the app's Download button).
  * As a standalone plugin repo: dist/. PLUGIN_OUT_DIR overrides both.
  */
 export function defaultOutDir(dir) {

@@ -36,7 +36,7 @@ export default class GltSyncPlugin extends Plugin {
     await this.loadSettings();
     this.addSettingTab(new GltSettingTab(this.app, this));
     this.addCommand({ id: "sync-now", name: "Sync launch tasks now", callback: () => this.syncNow(true) });
-    this.addRibbonIcon("rocket", "GameLaunchTracker: sync now", () => this.syncNow(true));
+    this.addRibbonIcon("rocket", "GameShipDeck: sync now", () => this.syncNow(true));
 
     this.registerEvent(this.app.vault.on("modify", (f) => this.onModify(f)));
     this.app.workspace.onLayoutReady(async () => {
@@ -73,7 +73,7 @@ export default class GltSyncPlugin extends Plugin {
   }
 
   private async api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-    if (!this.settings.apiToken) throw new Error("Paste the API token from GameLaunchTracker → Settings → Integrations → Obsidian");
+    if (!this.settings.apiToken) throw new Error("Paste the API token from GameShipDeck → Settings → Integrations → Obsidian");
     const res = await requestUrl({
       url: `${this.base()}${path}`,
       method,
@@ -120,10 +120,10 @@ export default class GltSyncPlugin extends Plugin {
         added += r.added;
         updated += r.updated;
       }
-      if (loud || added || updated) new Notice(`GameLaunchTracker: ${byFile.size} note(s) · ${added} new · ${updated} updated`);
+      if (loud || added || updated) new Notice(`GameShipDeck: ${byFile.size} note(s) · ${added} new · ${updated} updated`);
     } catch (e) {
-      if (loud) new Notice(`GameLaunchTracker sync failed: ${e instanceof Error ? e.message : e}`, 8000);
-      else console.warn("GameLaunchTracker sync failed", e);
+      if (loud) new Notice(`GameShipDeck sync failed: ${e instanceof Error ? e.message : e}`, 8000);
+      else console.warn("GameShipDeck sync failed", e);
     } finally {
       this.syncing = false;
     }
@@ -197,11 +197,11 @@ export default class GltSyncPlugin extends Plugin {
       const item = { ...t, completedFrom: f.path };
       try {
         const r = await this.api<{ ok: boolean; message: string }>("POST", "/api/v1/obsidian/complete", item);
-        new Notice(`GameLaunchTracker: ${t.isDone ? "✓ done" : "↺ reopened"} · ${r.message}`, 3000);
+        new Notice(`GameShipDeck: ${t.isDone ? "✓ done" : "↺ reopened"} · ${r.message}`, 3000);
       } catch (e) {
         this.settings.pending = [...this.settings.pending.filter((p) => p.taskId !== t.taskId), item];
         await this.saveData(this.settings);
-        new Notice(`GameLaunchTracker offline: will send "${t.taskId}" on the next sync (${e instanceof Error ? e.message : e})`, 5000);
+        new Notice(`GameShipDeck offline: will send "${t.taskId}" on the next sync (${e instanceof Error ? e.message : e})`, 5000);
       }
     }
   }
@@ -237,7 +237,7 @@ class GltSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Server URL")
-      .setDesc("Where GameLaunchTracker runs.")
+      .setDesc("Where GameShipDeck runs.")
       .addText((t) =>
         t
           .setPlaceholder("http://localhost:3000")
@@ -250,11 +250,11 @@ class GltSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("API token")
-      .setDesc("Settings → Integrations → Obsidian → Copy Plugin Config (starts with glt_obs_).")
+      .setDesc("Settings → Integrations → Obsidian → Copy Plugin Config (starts with gsd_obs_).")
       .addText((t) => {
         t.inputEl.type = "password";
         t.inputEl.addClass("glt-token");
-        t.setPlaceholder("glt_obs_…")
+        t.setPlaceholder("gsd_obs_…")
           .setValue(s.apiToken)
           .onChange((v) => {
             s.apiToken = v.trim();
@@ -266,13 +266,13 @@ class GltSettingTab extends PluginSettingTab {
       .setName("Paste plugin config")
       .setDesc("Paste the JSON from Copy Plugin Config to fill the URL and token at once.")
       .addTextArea((t) =>
-        t.setPlaceholder('{ "serverUrl": "…", "apiToken": "glt_obs_…" }').onChange((v) => {
+        t.setPlaceholder('{ "serverUrl": "…", "apiToken": "gsd_obs_…" }').onChange((v) => {
           try {
             const j = JSON.parse(v) as { serverUrl?: string; apiToken?: string };
             if (j.serverUrl) s.serverUrl = j.serverUrl;
             if (j.apiToken) s.apiToken = j.apiToken;
             void this.plugin.saveSettings().then(() => {
-              new Notice("GameLaunchTracker config applied");
+              new Notice("GameShipDeck config applied");
               this.display();
             });
           } catch {

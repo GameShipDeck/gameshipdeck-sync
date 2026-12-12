@@ -1,33 +1,33 @@
-# GameLaunchTracker Sync
+# GameShipDeck Sync
 
-Keep your game launch checklist in Obsidian. This plugin pulls deadlines, festivals and store-submission tasks from [GameLaunchTracker](#requirements) into one note per game. Ticking a box in Obsidian completes the task in GameLaunchTracker, and the other way round.
+Keep your game launch checklist in Obsidian. This plugin pulls deadlines, festivals and store-submission tasks from [GameShipDeck](#requirements) into one note per game. Ticking a box in Obsidian completes the task in GameShipDeck, and the other way round.
 
 ```markdown
 ---
 game: "Run a BBQ Restaurant"
-synced_by: GameLaunchTracker
+synced_by: GameShipDeck
 tags: [game-launch]
 ---
 
 # Launch & Storefront Tasks
 
-- [ ] [Steam] Coming Soon page live 📅 2027-01-20 #game-launch <!-- glt-id:deadline-12 -->
+- [ ] [Steam] Coming Soon page live 📅 2027-01-20 #game-launch <!-- gsd-id:deadline-12 -->
     - Prepare 1920x1080 capsule
-- [x] [Festival] Steam Next Fest [🔗](https://partner.steamgames.com/) 📅 2027-02-22 #game-launch <!-- glt-id:event-3 -->
+- [x] [Festival] Steam Next Fest [🔗](https://partner.steamgames.com/) 📅 2027-02-22 #game-launch <!-- gsd-id:event-3 -->
 ```
 
 ## Features
 
-- **One note per game,** by default `Games/<Game name>/Launch-Tasks.md`. Folders and notes are created for you. A game can use its own path, set in GameLaunchTracker.
-- **Two-way checkboxes.** Ticking or unticking a synced task is sent to GameLaunchTracker within about a second. If the server can't be reached, the change waits and goes out on the next sync.
-- **Your own writing is safe.** Only lines ending in a `glt-id` comment are managed. Headings, notes, your own tasks and anything you write after the comment are never changed.
+- **One note per game,** by default `Games/<Game name>/Launch-Tasks.md`. Folders and notes are created for you. A game can use its own path, set in GameShipDeck.
+- **Two-way checkboxes.** Ticking or unticking a synced task is sent to GameShipDeck within about a second. If the server can't be reached, the change waits and goes out on the next sync.
+- **Your own writing is safe.** Only lines ending in a `gsd-id` comment (or `glt-id`, from before the rebrand) are managed. Headings, notes, your own tasks and anything you write after the comment are never changed.
 - **Works with the Tasks plugin.** Lines use the 📅 due-date format and a tag (`#game-launch` by default).
 - Sync from the ribbon icon, the **Sync launch tasks now** command, when the vault opens, or on a timer.
 
 ## Requirements
 
-- A running **GameLaunchTracker** server that Obsidian can reach, for example `http://localhost:3000` on the same computer.
-- A **plugin API token** from GameLaunchTracker. The plugin API is part of GameLaunchTracker's **Pro** plan or higher.
+- A running **GameShipDeck** server that Obsidian can reach, for example `http://localhost:3000` on the same computer.
+- A **plugin API token** from GameShipDeck. The plugin API is part of GameShipDeck's **Pro** plan or higher.
 - Obsidian **1.4.0** or newer, on desktop or mobile. On mobile, the server must be reachable from the phone (not `localhost`).
 
 ## Install
@@ -36,33 +36,33 @@ tags: [game-launch]
 
 1. In Obsidian, open **Settings → Community plugins → Browse**. Find **BRAT** (Obsidian42 - BRAT), then install and enable it.
 2. Open the command palette and run **BRAT: Add a beta plugin for testing**.
-3. Paste this repository's URL and click **Add plugin**. BRAT installs the latest release and keeps it up to date.
-4. Under **Settings → Community plugins**, enable **GameLaunchTracker Sync**.
+3. Paste `https://github.com/t3xtm0d3/GameLaunchTracker_obsidian-plugin` and click **Add plugin**. BRAT installs the latest release and keeps it up to date.
+4. Under **Settings → Community plugins**, enable **GameShipDeck Sync**.
 
 ### Option 2: Manual install
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](../../releases/latest). You can also use **Download Plugin (.zip)** in GameLaunchTracker under **Settings → Integrations → Obsidian**.
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](../../releases/latest). You can also use **Download Plugin (.zip)** in GameShipDeck under **Settings → Integrations → Obsidian**.
 2. Create the folder `<your vault>/.obsidian/plugins/gamelaunchtracker-sync/` and put the three files in it. If you used the zip, unzip it into `<your vault>/.obsidian/plugins/` and the folder is already there. `.obsidian` is a hidden folder: press ⌘⇧. on macOS, or turn on hidden items in Windows Explorer.
-3. In Obsidian, go to **Settings → Community plugins**. Turn off Restricted mode if asked, click the reload icon, and enable **GameLaunchTracker Sync**.
+3. In Obsidian, go to **Settings → Community plugins**. Turn off Restricted mode if asked, click the reload icon, and enable **GameShipDeck Sync**.
 
-## Connect to GameLaunchTracker (paste your API token)
+## Connect to GameShipDeck (paste your API token)
 
-1. In GameLaunchTracker, open **Settings → Integrations → Obsidian**.
+1. In GameShipDeck, open **Settings → Integrations → Obsidian**.
 2. Click **Create Token**, or **Regenerate Token** if you already have one, then click **📋 Copy Plugin Config**. This copies something like:
    ```json
-   { "serverUrl": "http://localhost:3000", "apiToken": "glt_obs_…" }
+   { "serverUrl": "http://localhost:3000", "apiToken": "gsd_obs_…" }
    ```
-3. In Obsidian, open **Settings → GameLaunchTracker Sync** and paste it into **Paste plugin config**. The server URL and token fill in on their own. You can also type them into **Server URL** and **API token**.
+3. In Obsidian, open **Settings → GameShipDeck Sync** and paste it into **Paste plugin config**. The server URL and token fill in on their own. You can also type them into **Server URL** and **API token**.
 4. Run **Sync launch tasks now** from the command palette or the 🚀 ribbon icon. Your game notes appear under `Games/`.
 
-To also send submission-pipeline stages to Obsidian with **Push to PM Board**, add an **Obsidian Vault** integration in **Companion plugin** mode in GameLaunchTracker. Deadlines and festivals are always included.
+To also send submission-pipeline stages to Obsidian with **Push to PM Board**, add an **Obsidian Vault** integration in **Companion plugin** mode in GameShipDeck. Deadlines and festivals are always included.
 
 ## Settings
 
 | Setting | What it does |
 |---|---|
-| Server URL | Where GameLaunchTracker runs. |
-| API token | Your `glt_obs_…` token. If you regenerate it in GameLaunchTracker, the old one stops working. |
+| Server URL | Where GameShipDeck runs. |
+| API token | Your `gsd_obs_…` token. If you regenerate it in GameShipDeck, the old one stops working. |
 | Paste plugin config | Fills the server URL and token from the copied JSON. |
 | Folder template override | Optional. Blank uses each game's path from the server. Supports `{{gameName}}` and `{{slug}}`. |
 | Tag | The tag added to each task line. |
@@ -72,14 +72,14 @@ To also send submission-pipeline stages to Obsidian with **Push to PM Board**, a
 
 ## Troubleshooting
 
-- **"401" or "Bad token":** the token was regenerated or mistyped. Copy the config again from GameLaunchTracker.
-- **"403":** the plugin API needs GameLaunchTracker Pro or Team.
-- **Can't connect:** check that GameLaunchTracker is running and that the Server URL opens in a browser on the same device.
+- **"401" or "Bad token":** the token was regenerated or mistyped. Copy the config again from GameShipDeck.
+- **"403":** the plugin API needs GameShipDeck Pro or Team.
+- **Can't connect:** check that GameShipDeck is running and that the Server URL opens in a browser on the same device.
 
 ## Disclosures
 
-- **Network use:** the plugin talks only to the GameLaunchTracker server URL you enter. It sends `GET /api/v1/obsidian/tasks` to read tasks and `POST /api/v1/obsidian/complete` when you tick or untick a synced task. There is no telemetry or other network traffic.
-- **Account / payment:** you need a GameLaunchTracker server and an API token. The plugin API is a feature of GameLaunchTracker's paid Pro plan or higher.
+- **Network use:** the plugin talks only to the GameShipDeck server URL you enter. It sends `GET /api/v1/obsidian/tasks` to read tasks and `POST /api/v1/obsidian/complete` when you tick or untick a synced task. There is no telemetry or other network traffic.
+- **Account / payment:** you need a GameShipDeck server and an API token. The plugin API is a feature of GameShipDeck's paid Pro plan or higher.
 - **Files:** the plugin creates and edits only the notes its tasks point to, by default under `Games/`. It reads Markdown notes to find synced task lines. Your settings, including the token, are stored in this plugin's `data.json` in your vault.
 
 ## Development

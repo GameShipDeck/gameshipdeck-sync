@@ -1,6 +1,8 @@
 /**
  * Pure note logic (no Obsidian imports) so it can be unit-tested in Node.
- * Managed lines look like:  - [ ] [Steam] Coming Soon page live 📅 2027-01-20 #game-launch <!-- glt-id:deadline-12 -->
+ * Managed lines look like:  - [ ] [Steam] Coming Soon page live 📅 2027-01-20 #game-launch <!-- gsd-id:deadline-12 -->
+ * Lines written before the GameShipDeck rebrand end in <!-- glt-id:… -->: they are read and updated the same way, and
+ * keep their glt-id tag, so older vaults keep working.
  * Anything outside managed lines (your own notes, headings, other tasks) is never touched.
  */
 
@@ -33,8 +35,11 @@ export const noteChildLines = (notes: string | null | undefined, indent = "    "
     .filter(Boolean)
     .map((l) => `${indent}${/^[-*] /.test(l) ? l : `- ${l}`}`);
 
-export const ID_RE = /<!-- glt-id:([\w.:-]+) -->/;
-const LINE_RE = /^(\s*)[-*] \[([ xX])\] (.*?)(<!-- glt-id:([\w.:-]+) -->)(.*)$/;
+/** Sync tag on new lines. "glt" is the pre-rebrand tag, still accepted. */
+export const ID_TAG = "gsd";
+export type IdTag = "gsd" | "glt";
+export const ID_RE = /<!-- (?:gsd|glt)-id:([\w.:-]+) -->/;
+const LINE_RE = /^(\s*)[-*] \[([ xX])\] (.*?)(<!-- (gsd|glt)-id:([\w.:-]+) -->)(.*)$/;
 
 export interface ManagedLine {
   index: number;
@@ -42,13 +47,14 @@ export interface ManagedLine {
   done: boolean;
   indent: string;
   suffix: string;
+  idTag: IdTag;
 }
 
 export function parseManaged(content: string): ManagedLine[] {
   const out: ManagedLine[] = [];
   content.split(/\r?\n/).forEach((l, index) => {
     const m = l.match(LINE_RE);
-    if (m) out.push({ index, taskId: m[5], done: m[2].toLowerCase() === "x", indent: m[1], suffix: m[6] });
+    if (m) out.push({ index, taskId: m[6], done: m[2].toLowerCase() === "x", indent: m[1], suffix: m[7], idTag: m[5] as IdTag });
   });
   return out;
 }
@@ -65,19 +71,19 @@ export function diffToggles(before: Map<string, boolean>, after: Map<string, boo
 
 const clean = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
-export function taskLine(t: GltTask, tag: string, done = t.isDone) {
+export function taskLine(t: GltTask, tag: string, done = t.isDone, idTag: IdTag = ID_TAG) {
   const label = clean(t.platform);
   const esc = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const title = clean(t.title).replace(new RegExp(`^${esc}:\\s*`), "");
   const link = safeLink(t.link);
-  return `- [${done ? "x" : " "}] [${label}] ${title}${link ? ` [🔗](${link})` : ""}${t.dueDate ? ` 📅 ${t.dueDate}` : ""} ${tag} <!-- glt-id:${t.taskId} -->`;
+  return `- [${done ? "x" : " "}] [${label}] ${title}${link ? ` [🔗](${link})` : ""}${t.dueDate ? ` 📅 ${t.dueDate}` : ""} ${tag} <!-- ${idTag}-id:${t.taskId} -->`;
 }
 
 export function scaffold(gameTitle: string) {
-  return `---\ngame: ${JSON.stringify(gameTitle)}\nsynced_by: GameLaunchTracker\ntags: [game-launch]\n---\n\n# Launch & Storefront Tasks\n\n`;
+  return `---\ngame: ${JSON.stringify(gameTitle)}\nsynced_by: GameShipDeck\ntags: [game-launch]\n---\n\n# Launch & Storefront Tasks\n\n`;
 }
 
-export const isManagedNote = (content: string) => /^---[\s\S]*?\nsynced_by:\s*GameLaunchTracker\s*\n[\s\S]*?---/.test(content) || ID_RE.test(content);
+export const isManagedNote = (content: string) => /^---[\s\S]*?\nsynced_by:\s*(?:GameShipDeck|GameLaunchTracker)\s*\n[\s\S]*?---/.test(content) || ID_RE.test(content);
 
 /**
  * Upsert the tasks into a note. Existing managed lines are rewritten in place (keeping indentation and any text
@@ -94,7 +100,7 @@ export function upsertTasks(content: string | null, tasks: GltTask[], tag: strin
   const fresh: string[] = [];
   for (const t of tasks) {
     const m = managed.get(t.taskId);
-    const line = taskLine(t, tag);
+    const line = taskLine(t, tag, t.isDone, m?.idTag);
     if (m) {
       const next = m.indent + line + m.suffix;
       if (lines[m.index] !== next) {

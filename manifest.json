@@ -1,9 +1,9 @@
 {
   "id": "gamelaunchtracker-sync",
-  "name": "GameLaunchTracker Sync",
+  "name": "GameShipDeck Sync",
   "version": "1.0.0",
   "minAppVersion": "1.4.0",
-  "description": "Two-way sync of launch deadlines, festivals and submission-pipeline tasks between GameLaunchTracker and per-game notes in your vault.",
-  "author": "GameLaunchTracker",
+  "description": "Two-way sync of launch deadlines, festivals and submission-pipeline tasks between GameShipDeck and per-game notes in your vault.",
+  "author": "GameShipDeck",
   "isDesktopOnly": false
 }

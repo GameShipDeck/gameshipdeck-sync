@@ -1,7 +1,7 @@
 {
   "name": "gamelaunchtracker-obsidian-sync",
   "version": "1.0.0",
-  "description": "Obsidian companion plugin for GameLaunchTracker: per-game launch task notes with two-way checkbox sync.",
+  "description": "Obsidian companion plugin for GameShipDeck: per-game launch task notes with two-way checkbox sync.",
   "main": "main.js",
   "private": true,
   "scripts": {
