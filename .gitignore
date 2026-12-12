@@ -1,0 +1,31 @@
+# GameLaunchTracker Sync (public Obsidian plugin repository)
+
+# Dependencies
+node_modules/
+
+# Build output: main.js is built by GitHub Actions and attached to each release
+main.js
+*.map
+
+# Packaging output and archives
+release/
+dist/
+*.zip
+*.tgz
+*.tar.gz
+
+# Plugin settings (server URL and API token) if the repo sits inside a vault
+data.json
+
+# Secrets
+.env
+.env.*
+
+# OS / editor / logs
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.log
+npm-debug.log*

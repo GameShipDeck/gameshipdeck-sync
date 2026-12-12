@@ -1,0 +1,28 @@
+{
+  "name": "gamelaunchtracker-obsidian-sync",
+  "version": "1.0.0",
+  "description": "Obsidian companion plugin for GameLaunchTracker: per-game launch task notes with two-way checkbox sync.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "node --experimental-strip-types --no-warnings test/core.test.ts",
+    "package": "npm run build && node scripts/package.mjs",
+    "version": "node version-bump.mjs && git add manifest.json versions.json"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "typescript": "^5.9.3"
+  },
+  "author": "GameLaunchTracker",
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "game-launch",
+    "tasks"
+  ]
+}

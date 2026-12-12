@@ -1,0 +1,46 @@
+# Push a version tag that equals manifest.json's version (e.g. 1.0.0, no "v"):
+#   git tag 1.0.0 && git push origin 1.0.0
+# This builds the plugin and publishes a GitHub Release with main.js, manifest.json and styles.css attached,
+# which is what BRAT and the Obsidian community directory download.
+name: Release Obsidian plugin
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install and build
+        run: npm ci && npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Check the tag matches manifest.json and versions.json
+        run: |
+          v=$(node -p "require('./manifest.json').version")
+          if [ "$v" != "${GITHUB_REF_NAME}" ]; then echo "::error::Tag ${GITHUB_REF_NAME} != manifest.json version $v"; exit 1; fi
+          node -e "const m=require('./manifest.json'),v=require('./versions.json'); if(v[m.version]!==m.minAppVersion){console.error('versions.json must map '+m.version+' to '+m.minAppVersion);process.exit(1)}"
+          test -s main.js
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            main.js manifest.json styles.css
