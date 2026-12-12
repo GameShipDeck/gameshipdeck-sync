@@ -1,6 +1,6 @@
 // npm run package: build first (package.json does that), then make the files an end user installs.
 //  - release/                    manifest.json, main.js, styles.css: attach these to a GitHub release (BRAT / store)
-//  - <out>/gameshipdeck-obsidian.zip   + .json version info. <out> is ../public/downloads inside the
+//  - <out>/gameshipdeck-sync.zip   + .json version info. <out> is ../public/downloads inside the
 //    GameShipDeck app (its "Download Plugin (.zip)" button), dist/ in a standalone plugin repo.
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createZip } from "./zip.mjs";
 
 export const PLUGIN_FILES = Object.freeze(["manifest.json", "main.js", "styles.css"]);
-export const ZIP_NAME = "gameshipdeck-obsidian.zip";
+export const ZIP_NAME = "gameshipdeck-sync.zip";
 
 /** Checks manifest.json / versions.json / package.json agree. Returns the manifest. */
 export function checkRelease(dir) {

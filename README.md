@@ -49,7 +49,7 @@ tags: [game-launch]
 
 1. In Obsidian, open **Settings → Community plugins → Browse**. Find **BRAT** (Obsidian42 - BRAT), then install and enable it.
 2. Open the command palette and run **BRAT: Add a beta plugin for testing**.
-3. Paste `https://github.com/t3xtm0d3/gameshipdeck-obsidian` and click **Add plugin**. BRAT installs the latest release and keeps it up to date.
+3. Paste `https://github.com/GameShipDeck/gameshipdeck-sync` and click **Add plugin**. BRAT installs the latest release and keeps it up to date.
 4. Under **Settings → Community plugins**, enable **GameShipDeck Sync**.
 
 ### Option 2: Manual install

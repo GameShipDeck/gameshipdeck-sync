@@ -1,5 +1,5 @@
 {
-  "name": "gameshipdeck-obsidian",
+  "name": "gameshipdeck-sync",
   "version": "1.0.0",
   "description": "Obsidian companion plugin for GameShipDeck: per-game launch task notes with two-way checkbox sync.",
   "main": "main.js",
@@ -24,5 +24,10 @@
     "obsidian-plugin",
     "game-launch",
     "tasks"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GameShipDeck/gameshipdeck-sync.git"
+  },
+  "homepage": "https://github.com/GameShipDeck/gameshipdeck-sync"
 }
