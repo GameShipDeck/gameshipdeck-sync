@@ -150,3 +150,63 @@ console.log("core tests passed");
 }
 
 console.log("steam tests passed");
+
+// Steam launch pipeline: 9 step tasks under "### Stage N" headings, new lines land in their stage, ticks sync, user
+// writing and non-stage tasks stay put.
+{
+  const STAGES = [
+    ["Stage 1: Account & Steamworks", ["account", "tax-interview", "app-id"]],
+    ["Stage 2: Store Page & Review", ["store-assets", "store-review", "build-review"]],
+    ["Stage 3: Pre-Launch & Marketing", ["demo-trailer", "next-fest-freeze"]],
+    ["Stage 4: Release", ["release-1-0"]],
+  ] as const;
+  const step = (section: string, id: string, over: Partial<GltTask> = {}) =>
+    t(`steam-4-${id}`, { type: "checklist", platform: "Steam", platformKey: "steam", section, sectionGroup: "Steam launch pipeline", title: `Step ${id}`, dueDate: null, notes: null, ...over });
+  const all = (done: string[] = []) => STAGES.flatMap(([sec, ids]) => ids.map((id) => step(sec, id, { isDone: done.includes(id) })));
+  const r = upsertTasks(null, [t("deadline-1"), ...all(["app-id"])], "#game-launch", "Ember");
+  const lines = r.content.split("\n");
+  assert.equal(r.added, 10);
+  assert.equal(lines.filter((l) => l === "## Steam launch pipeline").length, 1);
+  const at = (needle: string) => lines.findIndex((l) => l.includes(needle));
+  STAGES.forEach(([sec, ids], i) => {
+    const h = lines.indexOf(`### ${sec}`);
+    assert.ok(h > at("deadline-1"), `${sec} after the deadline`);
+    if (i) assert.ok(h > lines.indexOf(`### ${STAGES[i - 1][0]}`), "stages in order");
+    for (const id of ids) assert.ok(at(`steam-4-${id} `) > h && (i === 3 || at(`steam-4-${id} `) < lines.indexOf(`### ${STAGES[i + 1][0]}`)), `${id} under ${sec}`);
+  });
+  assert.ok(lines[at("steam-4-app-id ")].startsWith("- [x]"));
+  assert.equal(parseManaged(r.content).length, 10);
+
+  // User notes inside a stage, ticks, and an idempotent re-sync.
+  const edited = r.content
+    .replace("### Stage 2: Store Page & Review\n", "### Stage 2: Store Page & Review\nMy capsule notes stay here.\n")
+    .replace(/- \[ \] \[Steam\] Step store-assets/, "- [x] [Steam] Step store-assets");
+  assert.deepEqual(diffToggles(checkboxStates(r.content), checkboxStates(edited)), [{ taskId: "steam-4-store-assets", isDone: true }]);
+  const again = upsertTasks(edited, [t("deadline-1"), ...all(["app-id", "store-assets"])], "#game-launch", "Ember");
+  assert.equal(again.content, edited);
+  assert.ok(again.content.includes("My capsule notes stay here."));
+
+  // A step the note doesn't have yet goes under its existing stage heading, not at the end; a new deadline goes with
+  // the other deadlines, not under Stage 4.
+  const missing = r.content.replace(/- \[ \] \[Steam\] Step build-review[^\n]*\n/, "");
+  const back = upsertTasks(missing, [t("deadline-1"), t("deadline-2", { title: "Store review cutoff" }), ...all(["app-id"])], "#game-launch", "Ember");
+  const bl = back.content.split("\n");
+  const idx = (n: string) => bl.findIndex((l) => l.includes(n));
+  assert.ok(idx("steam-4-build-review ") > idx("steam-4-store-review ") && idx("steam-4-build-review ") < bl.indexOf("### Stage 3: Pre-Launch & Marketing"));
+  assert.equal(idx("deadline-2"), idx("deadline-1") + 1);
+  assert.equal(back.added, 2);
+
+  // Pasted from "Copy Steam Launch Checklist" (headings + lines already there): nothing duplicated.
+  const pasted = "# Ember: Steam launch\n\n## Steam launch pipeline\n\n### Stage 4: Release\n\n- [ ] [Steam] Step release-1-0 #game-launch <!-- gsd:id=steam-4-release-1-0 platform=steam -->\n";
+  const merged = upsertTasks(pasted, [step("Stage 4: Release", "release-1-0")], "#game-launch", "Ember");
+  assert.equal(merged.content, pasted);
+
+  // Pipeline progress in the Steam callout header; older servers (no pipeline) keep the old header.
+  const base: SteamSummary = { gameId: 4, gameTitle: "Ember", gameSlug: "ember", appId: "480", buildBranch: null, topTags: [], snapshot: null, lift: null, targetPath: null };
+  const withPipe = steamSummaryBlock({ ...base, pipeline: { currentStage: 3, stages: 4, done: 6, total: 9 } });
+  assert.ok(withPipe.includes("> [!gsd-steam] Steam Pipeline: Stage 3 of 4 (6/9 completed)\n> No Steam snapshot yet"));
+  assert.equal(withPipe.match(/\[!gsd-steam\]/g)?.length, 1);
+  assert.ok(steamSummaryBlock(base).includes("> [!gsd-steam] No Steam snapshot yet"));
+}
+
+console.log("steam pipeline tests passed");

@@ -25,6 +25,10 @@ export interface GltTask {
   notes?: string | null;
   /** Store key for platform tasks ("steam"): new lines get the metadata tag with platform=… Older servers don't send it. */
   platformKey?: string | null;
+  /** "### " heading a new line goes under, e.g. "Stage 2: Store Page & Review" (created when missing). */
+  section?: string | null;
+  /** "## " heading put above the first section heading created, e.g. "Steam launch pipeline". */
+  sectionGroup?: string | null;
 }
 
 const safeLink = (u: string | null | undefined) => {
@@ -139,12 +143,15 @@ export function upsertTasks(content: string | null, tasks: GltTask[], tag: strin
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
   const managed = new Map(parseManaged(text).map((m) => [m.taskId, m]));
+  const sectioned = new Set(tasks.filter((t) => t.section).map((t) => t.taskId));
   let added = 0;
   let updated = 0;
   const fresh: string[] = [];
+  const freshBySection = new Map<string, { group: string | null; lines: string[] }>();
   for (const t of tasks) {
     const m = managed.get(t.taskId);
-    // An existing line keeps its tag form (glt-id stays glt-id; a metadata tag keeps its other key=value pairs).
+    // An existing line keeps its tag form (glt-id stays glt-id; a metadata tag keeps its other key=value pairs) and
+    // its place in the note, whichever heading it sits under.
     const line = m ? taskLine(t, tag, t.isDone, m.idTag, m.idTag === "meta" ? taskMeta(t, m.meta) : {}) : taskLine(t, tag);
     if (m) {
       const next = m.indent + line + m.suffix;
@@ -152,23 +159,50 @@ export function upsertTasks(content: string | null, tasks: GltTask[], tag: strin
         lines[m.index] = next;
         updated++;
       }
+    } else if (t.section) {
+      const sec = freshBySection.get(t.section) ?? { group: t.sectionGroup ?? null, lines: [] };
+      sec.lines.push(line, ...noteChildLines(t.notes));
+      freshBySection.set(t.section, sec);
+      added++;
     } else {
       fresh.push(line, ...noteChildLines(t.notes));
       added++;
     }
   }
+  const isHeading = (l: string) => /^#{1,6} /.test(l);
+  const headingIndex = (h: string) => lines.findIndex((l) => l.trim() === h);
   if (fresh.length) {
-    let last = Math.max(-1, ...[...managed.values()].map((m) => m.index));
+    // After the last managed line that isn't a sectioned (stage) task, so deadlines don't land under "### Stage 4".
+    let last = Math.max(-1, ...[...managed.values()].filter((m) => !sectioned.has(m.taskId)).map((m) => m.index));
     if (last >= 0) {
       // Keep a task's indented sub-items (notes) attached to it: insert after them.
       const base = (lines[last].match(/^\s*/)?.[0] ?? "").length;
       while (last + 1 < lines.length && lines[last + 1].trim() && (lines[last + 1].match(/^\s*/)?.[0] ?? "").length > base) last++;
       lines.splice(last + 1, 0, ...fresh);
+    } else {
+      // Before the first section block already in the note, else at the end.
+      const sections = [...new Set(tasks.map((t) => t.sectionGroup && `## ${t.sectionGroup}`).concat(tasks.map((t) => t.section && `### ${t.section}`)))].filter((h): h is string => !!h);
+      const first = Math.min(...sections.map(headingIndex).filter((i) => i >= 0));
+      if (Number.isFinite(first)) lines.splice(first, 0, ...fresh, "");
+      else {
+        while (lines.length && lines[lines.length - 1] === "") lines.pop();
+        if (lines.length && isHeading(lines[lines.length - 1])) lines.push("");
+        lines.push(...fresh, "");
+      }
     }
-    else {
+  }
+  for (const [section, { group, lines: add }] of freshBySection) {
+    const h = headingIndex(`### ${section}`);
+    if (h >= 0) {
+      // Under its heading: after the section's last non-blank line, before the next heading.
+      let end = h;
+      for (let j = h + 1; j < lines.length && !isHeading(lines[j]); j++) if (lines[j].trim()) end = j;
+      lines.splice(end + 1, 0, ...(end === h ? ["", ...add] : add));
+    } else {
       while (lines.length && lines[lines.length - 1] === "") lines.pop();
-      if (lines.length && /^#{1,6} /.test(lines[lines.length - 1])) lines.push("");
-      lines.push(...fresh, "");
+      const block = [`### ${section}`, "", ...add];
+      if (group && headingIndex(`## ${group}`) < 0) block.unshift(`## ${group}`, "");
+      lines.push("", ...block, "");
     }
   }
   text = lines.join(eol);
@@ -207,6 +241,8 @@ export interface SteamSummary {
   buildBranch: string | null;
   topTags: string[];
   snapshot: { id: number; label: string; date: string } | null;
+  /** Guided launch pipeline progress. Older servers don't send it. */
+  pipeline?: { currentStage: number; stages: number; done: number; total: number } | null;
   lift: {
     wishlistVelocity: { before: number | null; after: number | null; liftPct: number | null };
     ctr: { before: number | null; after: number | null; liftPct: number | null; points: number | null };
@@ -239,15 +275,19 @@ export function steamSummaryBlock(s: SteamSummary): string {
     "",
   ];
   const l = s.lift;
+  const pl = s.pipeline;
+  if (pl) out.push(`> [!gsd-steam] Steam Pipeline: Stage ${pl.currentStage} of ${pl.stages} (${pl.done}/${pl.total} completed)`);
   if (s.snapshot && l) {
     out.push(
-      `> [!gsd-steam] Latest snapshot: ${safeTag(s.snapshot.label)} (${s.snapshot.date}) · 7 days before vs after`,
+      pl
+        ? `> **Latest snapshot:** ${safeTag(s.snapshot.label)} (${s.snapshot.date}) · 7 days before vs after`
+        : `> [!gsd-steam] Latest snapshot: ${safeTag(s.snapshot.label)} (${s.snapshot.date}) · 7 days before vs after`,
       `> - Wishlist Velocity Lift: **${fmtLift(l.wishlistVelocity.liftPct)}**`,
       `> - CTR Lift: **${fmtLift(l.ctr.liftPct)}** (${fmtPct(l.ctr.before)} → ${fmtPct(l.ctr.after)})`,
       `> - Net Wishlists / day: ${fmt1(l.wishlistVelocity.before)} → ${fmt1(l.wishlistVelocity.after)}`,
       `> - Wishlist Conversion: ${fmtPct(l.conversion.before)} → ${fmtPct(l.conversion.after)}`,
     );
-  } else out.push("> [!gsd-steam] No Steam snapshot yet: log one in GameShipDeck to see its 7-day lift here.");
+  } else out.push(`> ${pl ? "" : "[!gsd-steam] "}No Steam snapshot yet: log one in GameShipDeck to see its 7-day lift here.`);
   out.push(STEAM_END);
   return out.join("\n");
 }
