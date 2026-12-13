@@ -1,5 +1,5 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, normalizePath, requestUrl, debounce } from "obsidian";
-import { checkboxStates, diffToggles, isManagedNote, resolvePath, upsertTasks, type GltTask } from "./src/core";
+import { checkboxStates, diffToggles, isManagedNote, resolvePath, upsertSteamSummary, upsertTasks, type GltTask, type SteamSummary } from "./src/core";
 
 interface Settings {
   serverUrl: string;
@@ -105,7 +105,7 @@ export default class GltSyncPlugin extends Plugin {
     this.syncing = true;
     try {
       await this.flushPending();
-      const { tasks, tag } = await this.api<{ tasks: GltTask[]; tag?: string }>("GET", "/api/v1/obsidian/tasks");
+      const { tasks, tag, steam } = await this.api<{ tasks: GltTask[]; tag?: string; steam?: SteamSummary[] }>("GET", "/api/v1/obsidian/tasks");
       const byFile = new Map<string, GltTask[]>();
       for (const t of tasks) {
         const p = resolvePath(t, this.settings.folderTemplate);
@@ -113,10 +113,16 @@ export default class GltSyncPlugin extends Plugin {
         const key = normalizePath(p);
         byFile.set(key, [...(byFile.get(key) ?? []), t]);
       }
+      // Steam projects: one store summary per game note, placed by the same path rule as the game's tasks.
+      const steamByFile = new Map<string, SteamSummary>();
+      for (const s of steam ?? []) {
+        const p = resolvePath({ gameTitle: s.gameTitle, gameSlug: s.gameSlug, targetPath: s.targetPath } as GltTask, this.settings.folderTemplate);
+        if (p) steamByFile.set(normalizePath(p), s);
+      }
       let added = 0;
       let updated = 0;
       for (const [path, list] of byFile) {
-        const r = await this.writeNote(path, list, this.settings.tag || tag || "#game-launch");
+        const r = await this.writeNote(path, list, this.settings.tag || tag || "#game-launch", steamByFile.get(path));
         added += r.added;
         updated += r.updated;
       }
@@ -139,7 +145,7 @@ export default class GltSyncPlugin extends Plugin {
     }
   }
 
-  private async writeNote(path: string, tasks: GltTask[], tag: string) {
+  private async writeNote(path: string, tasks: GltTask[], tag: string, steam?: SteamSummary) {
     const existing = this.app.vault.getAbstractFileByPath(path);
     const gameTitle = tasks[0]?.gameTitle ?? "Game";
     this.writing.add(path);
@@ -150,15 +156,16 @@ export default class GltSyncPlugin extends Plugin {
         const next = await this.app.vault.process(existing, (data) => {
           const r = upsertTasks(data, tasks, tag, gameTitle);
           result = r;
-          return r.content;
+          return upsertSteamSummary(r.content, steam);
         });
         this.snapshots.set(path, checkboxStates(next));
         return result;
       }
       await this.ensureFolder(path);
       const r = upsertTasks(null, tasks, tag, gameTitle);
-      await this.app.vault.create(path, r.content);
-      this.snapshots.set(path, checkboxStates(r.content));
+      const content = upsertSteamSummary(r.content, steam);
+      await this.app.vault.create(path, content);
+      this.snapshots.set(path, checkboxStates(content));
       return { added: r.added, updated: r.updated };
     } finally {
       window.setTimeout(() => this.writing.delete(path), 300);

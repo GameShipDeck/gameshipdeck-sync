@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkboxStates, diffToggles, isManagedNote, resolvePath, upsertTasks, type GltTask } from "../src/core.ts";
+import { checkboxStates, diffToggles, isManagedNote, linePlatform, parseManaged, resolvePath, STEAM_END, STEAM_START, steamSummaryBlock, upsertSteamSummary, upsertTasks, type GltTask, type SteamSummary } from "../src/core.ts";
 
 const t = (id: string, over: Partial<GltTask> = {}): GltTask => ({
   taskId: id,
@@ -72,3 +72,81 @@ console.log("core tests passed");
   assert.equal(r.added, 1);
   assert.deepEqual(diffToggles(checkboxStates(legacy), checkboxStates(r.content)), [{ taskId: "deadline-7", isDone: true }]);
 }
+
+// Steam projects: platform=steam metadata tags, the store summary callout, and no change to Roblox / legacy notes.
+{
+  const steamTask = (item: string, over: Partial<GltTask> = {}) =>
+    t(`steam-4-${item}`, { type: "checklist", platform: "Steam", platformKey: "steam", title: "Capsule art at Steam specs", dueDate: null, notes: "Header 920×430", ...over });
+  const r = upsertTasks(null, [steamTask("capsule-specs"), t("deadline-1")], "#game-launch", "Ember Tactics");
+  assert.ok(r.content.includes("- [ ] [Steam] Capsule art at Steam specs #game-launch <!-- gsd:id=steam-4-capsule-specs platform=steam -->"), r.content);
+  assert.ok(r.content.includes("    - Header 920×430"));
+  assert.ok(r.content.includes("<!-- gsd-id:deadline-1 -->"), "non-platform tasks keep the plain tag");
+  const parsed = parseManaged(r.content);
+  assert.deepEqual(parsed.map((m) => [m.taskId, m.idTag, linePlatform(m)]), [
+    ["steam-4-capsule-specs", "meta", "steam"],
+    ["deadline-1", "gsd", null],
+  ]);
+  // Ticking a Steam line is a toggle like any other; extra metadata pairs and trailing text survive a rewrite.
+  const ticked = r.content.replace("- [ ] [Steam] Capsule", "- [x] [Steam] Capsule").replace("platform=steam -->", "platform=steam owner=art --> my note");
+  assert.deepEqual(diffToggles(checkboxStates(r.content), checkboxStates(ticked)), [{ taskId: "steam-4-capsule-specs", isDone: true }]);
+  const again = upsertTasks(ticked, [steamTask("capsule-specs", { isDone: true }), t("deadline-1")], "#game-launch", "Ember Tactics");
+  assert.ok(again.content.includes("<!-- gsd:id=steam-4-capsule-specs platform=steam owner=art --> my note"), again.content);
+  assert.equal(again.added, 0);
+  assert.equal(again.content.match(/steam-4-capsule-specs/g)?.length, 1);
+  // A Steam line pasted from GameShipDeck ("Copy Steam Launch Checklist") is managed without the plugin having written it.
+  const pasted = "- [x] [Steam] Demo trailer cut #game-launch <!-- gsd:id=steam-4-demo-trailer platform=steam -->\n";
+  assert.ok(isManagedNote(pasted));
+  assert.deepEqual([...checkboxStates(pasted)], [["steam-4-demo-trailer", true]]);
+
+  const summary: SteamSummary = {
+    gameId: 4,
+    gameTitle: "Ember Tactics",
+    gameSlug: "ember-tactics",
+    appId: "3123450",
+    buildBranch: "demo",
+    topTags: ["Tactical", "Strategy", "Roguelite", "Pixel Graphics", "Fantasy", "Indie"],
+    snapshot: { id: 3, label: "v0.4 Next Fest", date: "2026-12-05" },
+    lift: {
+      wishlistVelocity: { before: 7.3, after: 14.9, liftPct: 103.8 },
+      ctr: { before: 2.39, after: 3.19, liftPct: 33.6, points: 0.8 },
+      conversion: { before: 9.02, after: 9.74, liftPct: 8 },
+      days: { before: 7, after: 7 },
+    },
+    targetPath: null,
+  };
+  const block = steamSummaryBlock(summary);
+  assert.ok(block.startsWith(STEAM_START) && block.endsWith(STEAM_END));
+  assert.ok(block.includes("- **App ID:** 3123450 · [Store](https://store.steampowered.com/app/3123450) · [Steamworks](https://partner.steamgames.com/apps/landing/3123450) · [SteamDB](https://steamdb.info/app/3123450)"));
+  assert.ok(block.includes("- **Build branch:** demo"));
+  assert.ok(block.includes("1. Tactical · 2. Strategy · 3. Roguelite · 4. Pixel Graphics · 5. Fantasy") && !block.includes("Indie"));
+  assert.ok(block.includes("> [!gsd-steam] Latest snapshot: v0.4 Next Fest (2026-12-05)"));
+  assert.ok(block.includes("> - Wishlist Velocity Lift: **+103.8%**"));
+  assert.ok(block.includes("> - CTR Lift: **+33.6%** (2.39% → 3.19%)"));
+  assert.ok(block.includes("> - Net Wishlists / day: 7.3 → 14.9"));
+  assert.ok(block.includes("> - Wishlist Conversion: 9.02% → 9.74%"));
+  assert.ok(!/roblox|robux/i.test(block));
+
+  // Inserted once after the H1, replaced in place on the next sync, tasks untouched.
+  const withSummary = upsertSteamSummary(r.content, summary);
+  const lines = withSummary.split("\n");
+  assert.equal(lines.indexOf(STEAM_START), lines.indexOf("# Launch & Storefront Tasks") + 2);
+  assert.ok(lines.indexOf(STEAM_START) < lines.findIndex((l) => l.includes("steam-4-capsule-specs")));
+  const updated = upsertSteamSummary(withSummary, { ...summary, buildBranch: "default", lift: { ...summary.lift!, ctr: { ...summary.lift!.ctr, liftPct: -5 } } });
+  assert.equal(updated.match(/gsd:steam-summary:start/g)?.length, 1);
+  assert.ok(updated.includes("- **Build branch:** default") && updated.includes("CTR Lift: **−5.0%**"));
+  assert.deepEqual([...checkboxStates(updated)], [...checkboxStates(r.content)]);
+  // No snapshot yet: a plain callout, no numbers.
+  assert.ok(steamSummaryBlock({ ...summary, snapshot: null, lift: null }).includes("> [!gsd-steam] No Steam snapshot yet"));
+  // CRLF notes stay CRLF.
+  const crlfSteam = upsertSteamSummary(r.content.replace(/\n/g, "\r\n"), summary);
+  assert.ok(!/[^\r]\n/.test(crlfSteam), "all line endings are CRLF");
+
+  // Roblox and legacy notes: no summary, glt-id kept, bytes unchanged.
+  const roblox = upsertTasks(null, [t("deadline-20", { platform: "Roblox", title: "Content update cutoff" })], "#game-launch", "Obby");
+  assert.equal(upsertSteamSummary(roblox.content, null), roblox.content);
+  assert.ok(!roblox.content.includes("gsd:id=") && !roblox.content.includes("platform=steam"));
+  const legacy = "- [ ] [Roblox] Old #game-launch <!-- glt-id:deadline-30 -->\n";
+  assert.equal(upsertTasks(legacy, [t("deadline-30", { platform: "Roblox", title: "Old", dueDate: null })], "#game-launch", "Obby").content, legacy);
+}
+
+console.log("steam tests passed");

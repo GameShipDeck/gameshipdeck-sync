@@ -8,3 +8,9 @@
   font-family: var(--font-monospace);
   width: 22em;
 }
+
+/* Steam store lift callout: > [!gsd-steam] (amber accent, matches GameShipDeck) */
+.callout[data-callout="gsd-steam"] {
+  --callout-color: 255, 191, 0;
+  --callout-icon: lucide-trending-up;
+}

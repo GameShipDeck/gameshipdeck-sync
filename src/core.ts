@@ -3,12 +3,14 @@
  * Managed lines look like:  - [ ] [Steam] Coming Soon page live 📅 2027-01-20 #game-launch <!-- gsd-id:deadline-12 -->
  * Lines written before the GameShipDeck rebrand end in <!-- glt-id:… -->: they are read and updated the same way, and
  * keep their glt-id tag, so older vaults keep working.
- * Anything outside managed lines (your own notes, headings, other tasks) is never touched.
+ * Platform tasks (Steam's launch checklist) use the metadata form:  <!-- gsd:id=steam-12-capsule-specs platform=steam -->
+ * Anything outside managed lines (your own notes, headings, other tasks) is never touched, apart from the Steam store
+ * summary block between its own start / end markers.
  */
 
 export interface GltTask {
   taskId: string;
-  type: "deadline" | "festival" | "pipeline";
+  type: "deadline" | "festival" | "pipeline" | "checklist";
   gameTitle: string;
   gameSlug: string | null;
   platform: string;
@@ -21,6 +23,8 @@ export interface GltTask {
   link?: string | null;
   /** Notes, written once as indented sub-items when the task is first added. */
   notes?: string | null;
+  /** Store key for platform tasks ("steam"): new lines get the metadata tag with platform=… Older servers don't send it. */
+  platformKey?: string | null;
 }
 
 const safeLink = (u: string | null | undefined) => {
@@ -35,11 +39,12 @@ export const noteChildLines = (notes: string | null | undefined, indent = "    "
     .filter(Boolean)
     .map((l) => `${indent}${/^[-*] /.test(l) ? l : `- ${l}`}`);
 
-/** Sync tag on new lines. "glt" is the pre-rebrand tag, still accepted. */
+/** Sync tag on new lines. "glt" is the pre-rebrand tag, still accepted; "meta" is `gsd:id=… key=value`. */
 export const ID_TAG = "gsd";
-export type IdTag = "gsd" | "glt";
-export const ID_RE = /<!-- (?:gsd|glt)-id:([\w.:-]+) -->/;
-const LINE_RE = /^(\s*)[-*] \[([ xX])\] (.*?)(<!-- (gsd|glt)-id:([\w.:-]+) -->)(.*)$/;
+export type IdTag = "gsd" | "glt" | "meta";
+const META = `gsd:id=([\\w.:-]+)((?: [\\w-]+=[\\w.:-]+)*)`;
+export const ID_RE = new RegExp(`<!-- (?:(?:gsd|glt)-id:([\\w.:-]+)|${META}) -->`);
+const LINE_RE = new RegExp(`^(\\s*)[-*] \\[([ xX])\\] (.*?)(<!-- (?:(gsd|glt)-id:([\\w.:-]+)|${META}) -->)(.*)$`);
 
 export interface ManagedLine {
   index: number;
@@ -48,16 +53,51 @@ export interface ManagedLine {
   indent: string;
   suffix: string;
   idTag: IdTag;
+  /** key=value pairs from a metadata tag, e.g. { platform: "steam" }. Empty for gsd-id / glt-id lines. */
+  meta: Record<string, string>;
+}
+
+/** " platform=steam build=demo" → { platform: "steam", build: "demo" }. */
+export const parseMeta = (raw: string | undefined): Record<string, string> =>
+  Object.fromEntries(
+    (raw ?? "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((kv) => kv.split("=") as [string, string]),
+  );
+
+/** The sync comment for a task: gsd-id / glt-id, or the metadata form with its key=value pairs. */
+export function idComment(taskId: string, idTag: IdTag, meta: Record<string, string> = {}) {
+  if (idTag !== "meta") return `<!-- ${idTag}-id:${taskId} -->`;
+  const pairs = Object.entries(meta)
+    .filter(([k, v]) => /^[\w-]+$/.test(k) && /^[\w.:-]+$/.test(v))
+    .map(([k, v]) => ` ${k}=${v}`)
+    .join("");
+  return `<!-- gsd:id=${taskId}${pairs} -->`;
 }
 
 export function parseManaged(content: string): ManagedLine[] {
   const out: ManagedLine[] = [];
   content.split(/\r?\n/).forEach((l, index) => {
     const m = l.match(LINE_RE);
-    if (m) out.push({ index, taskId: m[6], done: m[2].toLowerCase() === "x", indent: m[1], suffix: m[7], idTag: m[5] as IdTag });
+    if (!m) return;
+    const isMeta = m[7] !== undefined;
+    out.push({
+      index,
+      taskId: isMeta ? m[7] : m[6],
+      done: m[2].toLowerCase() === "x",
+      indent: m[1],
+      suffix: m[9],
+      idTag: isMeta ? "meta" : (m[5] as IdTag),
+      meta: isMeta ? parseMeta(m[8]) : {},
+    });
   });
   return out;
 }
+
+/** The platform a managed line belongs to, from its metadata tag ("steam"), or null. */
+export const linePlatform = (m: ManagedLine) => m.meta.platform ?? null;
 
 /** taskId → checked, for change detection. */
 export const checkboxStates = (content: string) => new Map(parseManaged(content).map((m) => [m.taskId, m.done]));
@@ -71,12 +111,16 @@ export function diffToggles(before: Map<string, boolean>, after: Map<string, boo
 
 const clean = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
-export function taskLine(t: GltTask, tag: string, done = t.isDone, idTag: IdTag = ID_TAG) {
+/** New lines: platform tasks get the metadata tag (platform=steam), everything else the plain gsd-id tag. */
+const newIdTag = (t: GltTask): IdTag => (t.platformKey ? "meta" : ID_TAG);
+const taskMeta = (t: GltTask, existing: Record<string, string> = {}) => (t.platformKey ? { ...existing, platform: t.platformKey } : existing);
+
+export function taskLine(t: GltTask, tag: string, done = t.isDone, idTag: IdTag = newIdTag(t), meta: Record<string, string> = taskMeta(t)) {
   const label = clean(t.platform);
   const esc = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const title = clean(t.title).replace(new RegExp(`^${esc}:\\s*`), "");
   const link = safeLink(t.link);
-  return `- [${done ? "x" : " "}] [${label}] ${title}${link ? ` [🔗](${link})` : ""}${t.dueDate ? ` 📅 ${t.dueDate}` : ""} ${tag} <!-- ${idTag}-id:${t.taskId} -->`;
+  return `- [${done ? "x" : " "}] [${label}] ${title}${link ? ` [🔗](${link})` : ""}${t.dueDate ? ` 📅 ${t.dueDate}` : ""} ${tag} ${idComment(t.taskId, idTag, meta)}`;
 }
 
 export function scaffold(gameTitle: string) {
@@ -100,7 +144,8 @@ export function upsertTasks(content: string | null, tasks: GltTask[], tag: strin
   const fresh: string[] = [];
   for (const t of tasks) {
     const m = managed.get(t.taskId);
-    const line = taskLine(t, tag, t.isDone, m?.idTag);
+    // An existing line keeps its tag form (glt-id stays glt-id; a metadata tag keeps its other key=value pairs).
+    const line = m ? taskLine(t, tag, t.isDone, m.idTag, m.idTag === "meta" ? taskMeta(t, m.meta) : {}) : taskLine(t, tag);
     if (m) {
       const next = m.indent + line + m.suffix;
       if (lines[m.index] !== next) {
@@ -150,3 +195,86 @@ export const safeName = (s: string) =>
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[. ]+$/, "") || "Untitled game";
+
+/* ------------------------------------------------------------ Steam summary */
+
+/** What GET /api/v1/obsidian/tasks sends per Steam project (`steam` array). Older servers send none. */
+export interface SteamSummary {
+  gameId: number;
+  gameTitle: string;
+  gameSlug: string;
+  appId: string | null;
+  buildBranch: string | null;
+  topTags: string[];
+  snapshot: { id: number; label: string; date: string } | null;
+  lift: {
+    wishlistVelocity: { before: number | null; after: number | null; liftPct: number | null };
+    ctr: { before: number | null; after: number | null; liftPct: number | null; points: number | null };
+    conversion: { before: number | null; after: number | null; liftPct: number | null };
+    days: { before: number; after: number };
+  } | null;
+  targetPath: string | null;
+}
+
+export const STEAM_START = "<!-- gsd:steam-summary:start -->";
+export const STEAM_END = "<!-- gsd:steam-summary:end -->";
+
+const fmtLift = (p: number | null | undefined) => (p === null || p === undefined ? "—" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}%`);
+const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toFixed(2)}%`);
+const fmt1 = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(1));
+const safeTag = (s: string) => clean(s).replace(/[[\]<>]/g, "");
+
+/** The Steam store block: App ID + links, build branch, Top 5 tags, and a [!gsd-steam] callout with the latest lift. */
+export function steamSummaryBlock(s: SteamSummary): string {
+  const id = /^[1-9]\d{0,9}$/.test(s.appId ?? "") ? s.appId : null;
+  const links = id ? ` · [Store](https://store.steampowered.com/app/${id}) · [Steamworks](https://partner.steamgames.com/apps/landing/${id}) · [SteamDB](https://steamdb.info/app/${id})` : "";
+  const tags = (s.topTags ?? []).slice(0, 5).map((t, i) => `${i + 1}. ${safeTag(t)}`);
+  const out = [
+    STEAM_START,
+    "## Steam store",
+    "",
+    `- **App ID:** ${id ?? "not set"}${links}`,
+    `- **Build branch:** ${safeTag(s.buildBranch ?? "") || "default"}`,
+    `- **Top 5 tags:** ${tags.length ? tags.join(" · ") : "none yet"}`,
+    "",
+  ];
+  const l = s.lift;
+  if (s.snapshot && l) {
+    out.push(
+      `> [!gsd-steam] Latest snapshot: ${safeTag(s.snapshot.label)} (${s.snapshot.date}) · 7 days before vs after`,
+      `> - Wishlist Velocity Lift: **${fmtLift(l.wishlistVelocity.liftPct)}**`,
+      `> - CTR Lift: **${fmtLift(l.ctr.liftPct)}** (${fmtPct(l.ctr.before)} → ${fmtPct(l.ctr.after)})`,
+      `> - Net Wishlists / day: ${fmt1(l.wishlistVelocity.before)} → ${fmt1(l.wishlistVelocity.after)}`,
+      `> - Wishlist Conversion: ${fmtPct(l.conversion.before)} → ${fmtPct(l.conversion.after)}`,
+    );
+  } else out.push("> [!gsd-steam] No Steam snapshot yet: log one in GameShipDeck to see its 7-day lift here.");
+  out.push(STEAM_END);
+  return out.join("\n");
+}
+
+/**
+ * Put the Steam store block into a note: replace the block between its markers, or insert it after the first H1
+ * (after the front matter when there is no H1). Nothing else in the note changes. A note with no Steam project
+ * (e.g. a Roblox game) is never given one.
+ */
+export function upsertSteamSummary(content: string, s: SteamSummary | null | undefined): string {
+  if (!s) return content;
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const block = steamSummaryBlock(s).split("\n").join(eol);
+  const start = content.indexOf(STEAM_START);
+  const end = content.indexOf(STEAM_END);
+  if (start >= 0 && end > start) return content.slice(0, start) + block + content.slice(end + STEAM_END.length);
+  const lines = content.split(/\r?\n/);
+  let at = lines.findIndex((l) => /^# /.test(l));
+  if (at < 0) {
+    at = -1;
+    if (lines[0] === "---") {
+      const close = lines.indexOf("---", 1);
+      if (close > 0) at = close;
+    }
+  }
+  const before = at >= 0 && lines[at] !== "" ? [""] : [];
+  const after = lines[at + 1] === "" ? [] : [""];
+  lines.splice(at + 1, 0, ...before, ...block.split(eol), ...after);
+  return lines.join(eol);
+}
