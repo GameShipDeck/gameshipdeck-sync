@@ -45,13 +45,16 @@ export function buildZip(dir) {
 }
 
 /**
- * Inside the GameShipDeck app repo: ../public/downloads (served by the app's Download button).
+ * Inside the GameShipDeck app repo: <web app>/public/downloads (served by the app's Download button). The web app is
+ * apps/web in the npm workspaces monorepo, or the repo root in older checkouts.
  * As a standalone plugin repo: dist/. PLUGIN_OUT_DIR overrides both.
  */
 export function defaultOutDir(dir) {
   if (process.env.PLUGIN_OUT_DIR) return path.resolve(process.env.PLUGIN_OUT_DIR);
-  const app = path.resolve(dir, "..");
-  return fs.existsSync(path.join(app, "public")) && fs.existsSync(path.join(app, "app")) ? path.join(app, "public", "downloads") : path.join(dir, "dist");
+  const parent = path.resolve(dir, "..");
+  const isWebApp = (app) => fs.existsSync(path.join(app, "public")) && fs.existsSync(path.join(app, "app"));
+  for (const app of [path.join(parent, "apps", "web"), parent]) if (isWebApp(app)) return path.join(app, "public", "downloads");
+  return path.join(dir, "dist");
 }
 
 export function packagePlugin(dir, outDir) {
